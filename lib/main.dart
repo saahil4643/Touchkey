@@ -3,6 +3,7 @@ import 'screens/dashboard_screen.dart';
 import 'services/mapping_service.dart';
 import 'services/native_bridge.dart';
 import 'services/profile_service.dart';
+import 'services/update_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -10,12 +11,15 @@ void main() async {
   final profileService = ProfileService(nativeBridge);
   await profileService.load();
   final mappingService = MappingService(profileService);
+  final updateService = UpdateService(nativeBridge);
+  await updateService.loadCurrentVersion();
 
   runApp(
     TouchKeyApp(
       nativeBridge: nativeBridge,
       profileService: profileService,
       mappingService: mappingService,
+      updateService: updateService,
     ),
   );
 }
@@ -24,12 +28,14 @@ class TouchKeyApp extends StatelessWidget {
   final NativeBridge nativeBridge;
   final ProfileService profileService;
   final MappingService mappingService;
+  final UpdateService? updateService;
 
   const TouchKeyApp({
     super.key,
     required this.nativeBridge,
     required this.profileService,
     required this.mappingService,
+    this.updateService,
   });
 
   @override
@@ -63,6 +69,7 @@ class TouchKeyApp extends StatelessWidget {
           nativeBridge: nativeBridge,
           profileService: profileService,
           mappingService: mappingService,
+          updateService: updateService,
         ),
       ),
     );

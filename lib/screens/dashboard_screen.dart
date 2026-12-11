@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/mapping_service.dart';
 import '../services/native_bridge.dart';
 import '../services/profile_service.dart';
+import '../services/update_service.dart';
 import '../widgets/controller_preview.dart';
 import '../widgets/gaming_button.dart';
 import 'mapping_screen.dart';
@@ -14,12 +15,14 @@ class DashboardScreen extends StatefulWidget {
   final NativeBridge nativeBridge;
   final ProfileService profileService;
   final MappingService mappingService;
+  final UpdateService? updateService;
 
   const DashboardScreen({
     super.key,
     required this.nativeBridge,
     required this.profileService,
     required this.mappingService,
+    this.updateService,
   });
 
   @override
@@ -32,12 +35,17 @@ class _DashboardScreenState extends State<DashboardScreen>
   StreamSubscription<Map<String, dynamic>>? _eventSub;
   final List<String> _recentEvents = [];
   bool _busy = false;
+  late final UpdateService _updateService;
+  late final bool _ownsUpdateService;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _ownsUpdateService = widget.updateService == null;
+    _updateService = widget.updateService ?? UpdateService(widget.nativeBridge);
     _refreshStatus();
+    _updateService.checkForUpdate(silent: true);
     _eventSub = widget.nativeBridge.events.listen(_handleNativeEvent);
   }
 
@@ -45,6 +53,9 @@ class _DashboardScreenState extends State<DashboardScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _eventSub?.cancel();
+    if (_ownsUpdateService) {
+      _updateService.dispose();
+    }
     super.dispose();
   }
 
@@ -194,6 +205,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                   builder: (_) => SettingsScreen(
                     nativeBridge: widget.nativeBridge,
                     profileService: widget.profileService,
+                    updateService: _updateService,
                   ),
                 ),
               );
@@ -207,6 +219,7 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            _buildUpdateBanner(),
             _buildStatusBanner(isRunning),
             const SizedBox(height: 14),
             _buildPermissionsCard(),
@@ -276,6 +289,72 @@ class _DashboardScreenState extends State<DashboardScreen>
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildUpdateBanner() {
+    return ListenableBuilder(
+      listenable: _updateService,
+      builder: (context, _) {
+        final st = _updateService.state;
+        if (st != UpdateState.available &&
+            st != UpdateState.downloading &&
+            st != UpdateState.permissionRequired &&
+            st != UpdateState.readyToInstall) {
+          return const SizedBox.shrink();
+        }
+        final info = _updateService.updateInfo;
+        return Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: const Color(0xFF13222E),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFF00E5FF)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.system_update_rounded, color: Color(0xFF00E5FF)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      info != null
+                          ? 'Update Available: v${info.latestVersion}'
+                          : 'App Update',
+                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                    ),
+                  ),
+                  if (st == UpdateState.available)
+                    FilledButton(
+                      onPressed: () => _updateService.downloadAndInstall(),
+                      child: const Text('Update Now'),
+                    )
+                  else if (st == UpdateState.permissionRequired ||
+                      st == UpdateState.readyToInstall)
+                    FilledButton(
+                      onPressed: () => _updateService.retryInstall(),
+                      child: const Text('Install APK'),
+                    ),
+                ],
+              ),
+              if (_updateService.statusMessage.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _updateService.statusMessage,
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                ),
+              ],
+              if (st == UpdateState.downloading) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(value: _updateService.progress),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:touchkey/models/key_mapping.dart';
 import 'package:touchkey/services/mapping_service.dart';
 import 'package:touchkey/services/native_bridge.dart';
 import 'package:touchkey/services/profile_service.dart';
+import 'package:touchkey/services/update_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -161,6 +162,21 @@ void main() {
             return true;
           case 'testGesture':
             return {'ok': true, 'status': 'completed'};
+          case 'getAppVersion':
+            return {'versionName': '1.0.0', 'versionCode': 1};
+          case 'checkForUpdate':
+            return {
+              'hasUpdate': true,
+              'currentVersion': '1.0.0',
+              'latestVersion': '1.0.2',
+              'tagName': 'v1.0.2',
+              'releaseNotes': 'Added auto-update',
+              'downloadUrl': 'https://example.com/touchkey-v1.0.2-release.apk',
+              'assetName': 'touchkey-v1.0.2-release.apk',
+              'assetSize': 20000000,
+            };
+          case 'downloadAndInstallUpdate':
+            return {'status': 'installer_launched', 'message': 'Opened installer'};
           default:
             return true;
         }
@@ -232,9 +248,23 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('TouchKey'), findsOneWidget);
+      expect(find.text('Update Available: v1.0.2'), findsOneWidget);
       expect(find.text('Start Controller'), findsOneWidget);
       expect(find.text('Configure Controls'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Game Profiles'), 200);
       expect(find.text('Game Profiles'), findsOneWidget);
+    });
+
+    test('UpdateService detects release update and launches installer', () async {
+      final bridge = NativeBridge(methodChannel: channel);
+      final updater = UpdateService(bridge);
+      await updater.checkForUpdate();
+      expect(updater.state, UpdateState.available);
+      expect(updater.updateInfo?.latestVersion, '1.0.2');
+
+      await updater.downloadAndInstall();
+      expect(updater.state, UpdateState.readyToInstall);
+      updater.dispose();
     });
   });
 }

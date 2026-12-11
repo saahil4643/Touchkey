@@ -10,6 +10,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import com.touchkey.app.touchkey.TouchKeyStorage
+import com.touchkey.app.touchkey.UpdateManager
 import com.touchkey.app.touchkey.services.FloatingOverlayService
 import com.touchkey.app.touchkey.services.KeyboardInputService
 import com.touchkey.app.touchkey.services.TouchKeyAccessibilityService
@@ -236,6 +237,55 @@ class TouchKeyMethodChannel(
                     else -> acc.performTap(px, py, 60L, "testGesture") { ok, status ->
                         mainHandler.post { result.success(mapOf("ok" to ok, "status" to status)) }
                     }
+                }
+            }
+
+            "getAppVersion" -> {
+                val (versionName, versionCode) = UpdateManager.getAppVersion(context)
+                result.success(
+                    mapOf(
+                        "versionName" to versionName,
+                        "versionCode" to versionCode
+                    )
+                )
+            }
+
+            "checkForUpdate" -> {
+                Thread {
+                    try {
+                        val info = UpdateManager.checkForUpdate(context)
+                        mainHandler.post { result.success(info) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error("UPDATE_CHECK_FAILED", e.message, null)
+                        }
+                    }
+                }.start()
+            }
+
+            "downloadAndInstallUpdate" -> {
+                val url = call.argument<String>("downloadUrl") ?: ""
+                if (url.isBlank()) {
+                    result.error("INVALID_URL", "downloadUrl is required", null)
+                    return
+                }
+                Thread {
+                    try {
+                        val res = UpdateManager.downloadAndInstall(context, url)
+                        mainHandler.post { result.success(res) }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            result.error("UPDATE_DOWNLOAD_FAILED", e.message, null)
+                        }
+                    }
+                }.start()
+            }
+
+            "installDownloadedUpdate" -> {
+                try {
+                    result.success(UpdateManager.installDownloadedUpdate(context))
+                } catch (e: Exception) {
+                    result.error("UPDATE_INSTALL_FAILED", e.message, null)
                 }
             }
 

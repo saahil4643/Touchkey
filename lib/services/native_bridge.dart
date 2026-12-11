@@ -148,4 +148,29 @@ class NativeBridge {
     );
     return result ?? const {'ok': false, 'status': 'unknown'};
   }
+
+  Future<Map<String, dynamic>> getAppVersion() async {
+    final result = await _methodChannel.invokeMapMethod<String, dynamic>('getAppVersion');
+    return result ?? const {'versionName': '1.0.0', 'versionCode': 1};
+  }
+
+  Future<Map<String, dynamic>> checkForUpdate() async {
+    final result = await _methodChannel.invokeMapMethod<String, dynamic>('checkForUpdate');
+    return result ?? const {'hasUpdate': false};
+  }
+
+  Future<Map<String, dynamic>> downloadAndInstallUpdate(String downloadUrl) async {
+    final result = await _methodChannel.invokeMapMethod<String, dynamic>(
+      'downloadAndInstallUpdate',
+      {'downloadUrl': downloadUrl},
+    );
+    return result ?? const {'status': 'unknown'};
+  }
+
+  Future<Map<String, dynamic>> installDownloadedUpdate() async {
+    final result = await _methodChannel.invokeMapMethod<String, dynamic>(
+      'installDownloadedUpdate',
+    );
+    return result ?? const {'status': 'unknown'};
+  }
 }

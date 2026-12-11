@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import '../services/native_bridge.dart';
 import '../services/profile_service.dart';
+import '../services/update_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   final NativeBridge nativeBridge;
   final ProfileService profileService;
+  final UpdateService? updateService;
 
   const SettingsScreen({
     super.key,
     required this.nativeBridge,
     required this.profileService,
+    this.updateService,
   });
 
   @override
@@ -18,11 +21,24 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   NativeStatus _status = const NativeStatus();
+  late final UpdateService _updateService;
+  late final bool _ownsUpdateService;
 
   @override
   void initState() {
     super.initState();
+    _ownsUpdateService = widget.updateService == null;
+    _updateService = widget.updateService ?? UpdateService(widget.nativeBridge);
+    _updateService.loadCurrentVersion();
     _loadStatus();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsUpdateService) {
+      _updateService.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _loadStatus() async {
@@ -138,6 +154,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              _buildUpdateCard(),
+              const SizedBox(height: 14),
               Card(
                 color: const Color(0xFF151C28),
                 shape: RoundedRectangleBorder(
@@ -197,6 +215,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              _buildUpdateCard(),
+              const SizedBox(height: 14),
               Card(
                 color: const Color(0xFF151C28),
                 shape: RoundedRectangleBorder(
@@ -223,6 +243,75 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildUpdateCard() {
+    return ListenableBuilder(
+      listenable: _updateService,
+      builder: (context, _) {
+        final st = _updateService.state;
+        final info = _updateService.updateInfo;
+        return Card(
+          color: const Color(0xFF151C28),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.system_update_rounded, color: Color(0xFF00E5FF)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'App Updates (v${_updateService.currentVersion})',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: st == UpdateState.checking || st == UpdateState.downloading
+                          ? null
+                          : () => _updateService.checkForUpdate(),
+                      child: Text(st == UpdateState.checking ? 'Checking...' : 'Check'),
+                    ),
+                  ],
+                ),
+                if (_updateService.statusMessage.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _updateService.statusMessage,
+                    style: const TextStyle(fontSize: 12, color: Colors.white70),
+                  ),
+                ],
+                if (st == UpdateState.downloading) ...[
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(value: _updateService.progress),
+                ],
+                if (st == UpdateState.available && info != null) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => _updateService.downloadAndInstall(),
+                    icon: const Icon(Icons.download_rounded),
+                    label: Text('Download & Install v${info.latestVersion}'),
+                  ),
+                ] else if (st == UpdateState.permissionRequired ||
+                    st == UpdateState.readyToInstall) ...[
+                  const SizedBox(height: 10),
+                  FilledButton.icon(
+                    onPressed: () => _updateService.retryInstall(),
+                    icon: const Icon(Icons.install_mobile_rounded),
+                    label: const Text('Install Downloaded APK'),
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       },
